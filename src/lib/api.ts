@@ -25,6 +25,22 @@ export type ScreenFilter = 'all' | 'movie' | 'series';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** Let healthy providers contribute while preventing one stalled source from holding up search. */
+async function settleWithin<T>(promises: Promise<T>[], timeoutMs: number): Promise<Array<PromiseSettledResult<T> | undefined>> {
+  const settled: Array<PromiseSettledResult<T> | undefined> = promises.map(() => undefined);
+  const all = Promise.all(promises.map(async (promise, index) => {
+    try {
+      settled[index] = { status: 'fulfilled', value: await promise };
+    } catch (reason) {
+      settled[index] = { status: 'rejected', reason };
+    }
+  }));
+  await Promise.race([all, sleep(timeoutMs)]);
+  return settled;
+}
+
+const SEARCH_PROVIDER_DEADLINE_MS = 5000;
+
 function hasArabic(text: string): boolean {
   return /[\u0600-\u06FF]/.test(text);
 }
@@ -494,7 +510,7 @@ async function searchWikidata(query: string, filter: 'books' | 'screen', screenF
       _score: score + (hasArabic(query) && entity?.labels?.ar ? 5 : 0) + Math.max(0, 5 - index) * 0.2,
     });
   });
-  const withoutArtwork = results.filter((result) => !result.cover && result._score && result._score >= 20).slice(0, 8);
+  const withoutArtwork = results.filter((result) => !result.cover && result._score && result._score >= 20).slice(0, 3);
   const artwork = await Promise.all(withoutArtwork.map(async (result) => {
     try {
       return { result, found: await findCommonsCover(result.title, result.mediaType) };
@@ -806,7 +822,7 @@ async function searchBooksOnline(query: string, opts: { fresh?: boolean } = {}):
       primary: false,
     },
   ];
-  const settled = await Promise.allSettled(jobs.map((j) => j.run()));
+  const settled = await settleWithin(jobs.map((j) => j.run()), SEARCH_PROVIDER_DEADLINE_MS);
   const groups: SearchResult[][] = [];
   const sources: string[] = [];
   let rejected = 0;
@@ -814,13 +830,13 @@ async function searchBooksOnline(query: string, opts: { fresh?: boolean } = {}):
   let primaryFailed = false;
 
   settled.forEach((s, i) => {
-    if (s.status === 'fulfilled') {
+    if (s?.status === 'fulfilled') {
       groups.push(s.value);
       sources.push(jobs[i].name);
     } else {
       rejected += 1;
       if (jobs[i].primary) primaryFailed = true;
-      if (!firstError) firstError = s.reason;
+      if (!firstError && s?.status === 'rejected') firstError = s.reason;
     }
   });
 
@@ -830,15 +846,16 @@ async function searchBooksOnline(query: string, opts: { fresh?: boolean } = {}):
   const wikiQueries = getSearchQueryVariants(q).filter((variant) => hasArabic(variant)).slice(0, 2);
   const hasArabicAlias = wikiQueries.some((variant) => normalizeQuery(variant) !== normalizeQuery(q));
   if (hasArabic(q) || hasArabicAlias || base.length === 0) {
-    for (const wikiQuery of wikiQueries) {
-      try {
-        const wikiResults = await searchWikiBooksAr(wikiQuery);
-        if (wikiResults.length) {
-          groups.push(wikiResults);
-          sources.push('Wikipedia');
-        }
-      } catch (err) {
-        if (sources.length === 0) firstError = firstError || err;
+    const wikiSettled = await settleWithin(
+      wikiQueries.map((wikiQuery) => searchWikiBooksAr(wikiQuery)),
+      2500,
+    );
+    for (const result of wikiSettled) {
+      if (result?.status === 'fulfilled' && result.value.length) {
+        groups.push(result.value);
+        if (!sources.includes('Wikipedia')) sources.push('Wikipedia');
+      } else if (result?.status === 'rejected' && sources.length === 0) {
+        firstError = firstError || result.reason;
       }
     }
     base = mergeResults(groups);
@@ -1040,19 +1057,19 @@ async function searchScreenOnline(
     });
   }
 
-  const settled = await Promise.allSettled(jobs.map((j) => j.run()));
+  const settled = await settleWithin(jobs.map((j) => j.run()), SEARCH_PROVIDER_DEADLINE_MS);
   const groups: SearchResult[][] = [];
   const sources: string[] = [];
   let rejected = 0;
   let firstError: unknown;
 
   settled.forEach((s, i) => {
-    if (s.status === 'fulfilled') {
+    if (s?.status === 'fulfilled') {
       groups.push(s.value);
       sources.push(jobs[i].name);
     } else {
       rejected += 1;
-      if (!firstError) firstError = s.reason;
+      if (!firstError && s?.status === 'rejected') firstError = s.reason;
     }
   });
 
