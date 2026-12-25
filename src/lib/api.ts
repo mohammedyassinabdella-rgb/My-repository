@@ -799,7 +799,7 @@ async function searchBooksOnline(query: string, opts: { fresh?: boolean } = {}):
   }
 
   const outcome: SearchOutcome = {
-    results: base.slice(0, 160),
+    results: base,
     sources,
     partial: primaryFailed || (rejected > 1 && base.length === 0),
     source: 'online',
@@ -1011,7 +1011,7 @@ async function searchScreenOnline(
   }
 
   // Merge movies & series without cross-type duplicate checks (mediaType differs).
-  const merged = mergeResults(groups).slice(0, 160);
+  const merged = mergeResults(groups);
   const outcome: SearchOutcome = { results: merged, sources, partial: rejected > 0, source: 'online', isOffline: false };
   cacheSet(key, outcome);
   return outcome;
