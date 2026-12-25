@@ -52,6 +52,8 @@ const DATA_SOURCES = new Set<DataSource>([
   'cache',
   'openlibrary',
   'googlebooks',
+  'internetarchive',
+  'wikidata',
   'wikipedia',
   'tvmaze',
   'tmdb',

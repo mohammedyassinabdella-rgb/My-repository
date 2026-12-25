@@ -235,13 +235,15 @@ async function fetchOpenLibrary(query: string): Promise<SearchResult[]> {
     'subject',
   ].join(',');
   const exactQuery = `title:${query}`;
-  const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=100&fields=${fields}`;
+  const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=100&page=1&fields=${fields}`;
+  const nextUrl = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=100&page=2&fields=${fields}`;
   const exactUrl = `https://openlibrary.org/search.json?q=${encodeURIComponent(exactQuery)}&limit=40&fields=${fields}`;
-  const [data, exactData] = await Promise.all([
+  const [data, nextData, exactData] = await Promise.all([
     fetchJson<OpenLibraryResponse>(url, 11000),
+    fetchJson<OpenLibraryResponse>(nextUrl, 11000).catch(() => ({ docs: [] })),
     fetchJson<OpenLibraryResponse>(exactUrl, 11000).catch(() => ({ docs: [] })),
   ]);
-  const docs = [...(exactData.docs || []), ...(data.docs || [])];
+  const docs = [...(exactData.docs || []), ...(data.docs || []), ...(nextData.docs || [])];
   const results: SearchResult[] = [];
 
   docs.forEach((doc, index) => {
@@ -288,9 +290,9 @@ function upgradeGoogleCover(url: string): string {
 
 async function fetchGoogleBooks(query: string): Promise<SearchResult[]> {
   const queries = [`intitle:${query}`, query];
-  const responses = await Promise.all(queries.map((q) => fetchJson<GoogleBooksResponse>(
-    `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=40&printType=books`, 9000,
-  ).catch(() => ({ items: [] }))));
+  const responses = await Promise.all(queries.flatMap((q) => [0, 40].map((startIndex) => fetchJson<GoogleBooksResponse>(
+    `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&startIndex=${startIndex}&maxResults=40&printType=books`, 9000,
+  ).catch(() => ({ items: [] })))));
   const items = responses.flatMap((response) => response.items || []);
   const results: SearchResult[] = [];
 
@@ -322,6 +324,139 @@ async function fetchGoogleBooks(query: string): Promise<SearchResult[]> {
     });
   });
 
+  return results;
+}
+
+interface InternetArchiveResponse {
+  response?: { docs?: Array<{
+    identifier?: string;
+    title?: string;
+    creator?: string | string[];
+    year?: string | number;
+    description?: string | string[];
+    subject?: string | string[];
+  }> };
+}
+
+/** Internet Archive adds a large, multilingual catalog, especially for older and regional books. */
+async function fetchInternetArchive(query: string): Promise<SearchResult[]> {
+  const params = new URLSearchParams({
+    q: `(title:(${query}) OR creator:(${query})) AND mediatype:texts`,
+    'fl[]': 'identifier,title,creator,year,description,subject',
+    rows: '50',
+    page: '1',
+    output: 'json',
+  });
+  const data = await fetchJson<InternetArchiveResponse>(`https://archive.org/advancedsearch.php?${params.toString()}`, 11000);
+  return (data.response?.docs || []).flatMap((doc, index): SearchResult[] => {
+    if (!doc.identifier || !doc.title) return [];
+    const creator = Array.isArray(doc.creator) ? doc.creator.slice(0, 2).join('، ') : (doc.creator || '');
+    const subjects = Array.isArray(doc.subject) ? doc.subject : doc.subject ? [doc.subject] : [];
+    const description = Array.isArray(doc.description) ? doc.description[0] : doc.description;
+    const year = Number(String(doc.year || '').match(/\d{4}/)?.[0]) || undefined;
+    const cover = `https://archive.org/services/img/${encodeURIComponent(doc.identifier)}`;
+    const score = bookScore(doc.title, creator, query, { cover });
+    if (score < 12) return [];
+    return [{
+      externalId: `book:ia:${doc.identifier}`,
+      mediaType: 'book',
+      title: doc.title,
+      creator,
+      year,
+      cover,
+      genre: inferBookGenre(subjects, doc.title),
+      genres: subjects.slice(0, 3),
+      description: description ? truncate(stripHtml(description), 700) : undefined,
+      source: 'internetarchive',
+      sourceUrl: `https://archive.org/details/${encodeURIComponent(doc.identifier)}`,
+      kindLabel: 'كتاب',
+      _score: score + Math.max(0, 5 - index) * 0.25,
+    }];
+  });
+}
+
+interface WikidataSearchResponse {
+  search?: Array<{ id: string; label?: string; description?: string; concepturi?: string }>;
+}
+interface WikidataEntity {
+  labels?: Record<string, { value?: string }>;
+  descriptions?: Record<string, { value?: string }>;
+  claims?: Record<string, Array<{ mainsnak?: { datavalue?: { value?: unknown } } }>>;
+}
+interface WikidataEntityResponse { entities?: Record<string, WikidataEntity> }
+
+const WIKIDATA_KIND = {
+  book: /\b(book|novel|novella|comic book|short story collection|literary work)\b|كتاب|رواية|مجموعة قصص|عمل أدبي/i,
+  screen: /\b(film|movie|television series|tv series|television season|season|animated series|anime series|miniseries|television program)\b|فيلم|مسلسل|الموسم|أنمي|برنامج تلفزيوني/i,
+};
+const WIKIDATA_PERSON = /\b(actor|actress|director|composer|singer|politician|athlete|human|person)\b|ممثل|ممثلة|مخرج|مخرجة|إنسان|شخصية/i;
+
+function wikidataValue(entity: WikidataEntity | undefined, property: string): unknown {
+  return entity?.claims?.[property]?.[0]?.mainsnak?.datavalue?.value;
+}
+
+/** Wikidata supplies Arabic labels, alternate titles, books, films, TV series and sequel entries. */
+async function searchWikidata(query: string, filter: 'books' | 'screen', screenFilter: ScreenFilter = 'all'): Promise<SearchResult[]> {
+  const language = hasArabic(query) ? 'ar' : 'en';
+  const params = new URLSearchParams({ action: 'wbsearchentities', search: query, language, uselang: language, type: 'item', limit: '50', format: 'json', origin: '*' });
+  const data = await fetchJson<WikidataSearchResponse>(`https://www.wikidata.org/w/api.php?${params.toString()}`, 10000);
+  const matches = (data.search || []).filter((item) => item.id && item.label).slice(0, 50);
+  if (!matches.length) return [];
+
+  const detailParams = new URLSearchParams({ action: 'wbgetentities', ids: matches.map((item) => item.id).join('|'), props: 'labels|descriptions|claims', languages: 'ar|en', format: 'json', origin: '*' });
+  const details = await fetchJson<WikidataEntityResponse>(`https://www.wikidata.org/w/api.php?${detailParams.toString()}`, 11000);
+  const entities = details.entities || {};
+  const typeIds = new Set<string>();
+  for (const item of matches) {
+    const claims = entities[item.id]?.claims?.P31 || [];
+    for (const claim of claims) {
+      const value = claim.mainsnak?.datavalue?.value as { id?: string } | undefined;
+      if (value?.id) typeIds.add(value.id);
+    }
+  }
+  const typeDetails: WikidataEntityResponse = typeIds.size
+    ? await fetchJson<WikidataEntityResponse>(`https://www.wikidata.org/w/api.php?${new URLSearchParams({ action: 'wbgetentities', ids: [...typeIds].join('|'), props: 'labels|descriptions', languages: 'ar|en', format: 'json', origin: '*' })}`, 9000).catch(() => ({ entities: {} }))
+    : { entities: {} };
+
+  const results: SearchResult[] = [];
+  matches.forEach((item, index) => {
+    const entity = entities[item.id];
+    const description = item.description || entity?.descriptions?.ar?.value || entity?.descriptions?.en?.value || '';
+    const classLabels = (entity?.claims?.P31 || []).flatMap((claim) => {
+      const value = claim.mainsnak?.datavalue?.value as { id?: string } | undefined;
+      const typeEntity = value?.id ? typeDetails.entities?.[value.id] : undefined;
+      return [typeEntity?.labels?.ar?.value, typeEntity?.labels?.en?.value, typeEntity?.descriptions?.ar?.value, typeEntity?.descriptions?.en?.value].filter(Boolean) as string[];
+    }).join(' ');
+    const kindText = `${description} ${classLabels}`;
+    if (WIKIDATA_PERSON.test(kindText)) return;
+    if (filter === 'books' ? !WIKIDATA_KIND.book.test(kindText) : !WIKIDATA_KIND.screen.test(kindText)) return;
+    const label = entity?.labels?.ar?.value || item.label || entity?.labels?.en?.value || '';
+    if (!label) return;
+    const image = wikidataValue(entity, 'P18') as string | undefined;
+    const dateValue = (wikidataValue(entity, 'P577') || wikidataValue(entity, 'P580') || wikidataValue(entity, 'P571')) as { time?: string } | undefined;
+    const year = dateValue?.time ? Number(dateValue.time.match(/\d{4}/)?.[0]) || undefined : Number(description.match(/\b(18|19|20)\d{2}\b/)?.[0]) || undefined;
+    const sourceUrl = item.concepturi || `https://www.wikidata.org/wiki/${item.id}`;
+    const isSeries = /series|season|مسلسل|الموسم|أنمي/i.test(kindText);
+    const media: MediaType = filter === 'books' ? 'book' : (isSeries ? 'series' : 'movie');
+    if (filter === 'screen' && screenFilter !== 'all' && media !== screenFilter) return;
+    const cover = image ? `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(image)}?width=480` : '';
+    const score = titleScore(label, query);
+    if (score < 8) return;
+    results.push({
+      externalId: `${media}:wd:${item.id}`,
+      mediaType: media,
+      title: label,
+      creator: '',
+      year,
+      cover,
+      genre: media === 'book' ? inferBookGenre(undefined, label) : media === 'movie' ? 'فيلم' : 'مسلسل',
+      description: description ? truncate(description, 700) : undefined,
+      source: 'wikidata',
+      sourceUrl,
+      kindLabel: media === 'book' ? 'كتاب' : media === 'movie' ? 'فيلم' : 'مسلسل',
+      _score: score + (hasArabic(query) && entity?.labels?.ar ? 5 : 0) + Math.max(0, 5 - index) * 0.2,
+    });
+  });
   return results;
 }
 
@@ -610,6 +745,16 @@ async function searchBooksOnline(query: string, opts: { fresh?: boolean } = {}):
       run: () => fetchQueryVariants(q, (variant) => fetchGoogleBooks(variant), 2),
       primary: false,
     },
+    {
+      name: 'Internet Archive',
+      run: () => fetchQueryVariants(q, (variant) => fetchInternetArchive(variant), 2),
+      primary: false,
+    },
+    {
+      name: 'Wikidata',
+      run: () => fetchQueryVariants(q, (variant) => searchWikidata(variant, 'books'), 2),
+      primary: false,
+    },
   ];
   const settled = await Promise.allSettled(jobs.map((j) => j.run()));
   const groups: SearchResult[][] = [];
@@ -654,7 +799,7 @@ async function searchBooksOnline(query: string, opts: { fresh?: boolean } = {}):
   }
 
   const outcome: SearchOutcome = {
-    results: base.slice(0, 80),
+    results: base.slice(0, 160),
     sources,
     partial: primaryFailed || (rejected > 1 && base.length === 0),
     source: 'online',
@@ -832,6 +977,11 @@ async function searchScreenOnline(
   const jobs: Array<{ name: string; media: MediaType; run: () => Promise<SearchResult[]> }> = [];
   if (filter !== 'series') jobs.push({ name: 'Wikipedia', media: 'movie', run: () => searchWikiMovies(q) });
   if (filter !== 'movie') jobs.push({ name: 'TVMaze', media: 'series', run: () => searchTvmaze(q) });
+  jobs.push({
+    name: 'Wikidata',
+    media: filter === 'series' ? 'series' : 'movie',
+    run: () => fetchQueryVariants(q, (variant) => searchWikidata(variant, 'screen', filter), 2),
+  });
   if (import.meta.env.VITE_TMDB_PROXY === '1') {
     jobs.push({
       name: 'TMDB',
@@ -861,7 +1011,7 @@ async function searchScreenOnline(
   }
 
   // Merge movies & series without cross-type duplicate checks (mediaType differs).
-  const merged = mergeResults(groups).slice(0, 60);
+  const merged = mergeResults(groups).slice(0, 160);
   const outcome: SearchOutcome = { results: merged, sources, partial: rejected > 0, source: 'online', isOffline: false };
   cacheSet(key, outcome);
   return outcome;

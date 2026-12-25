@@ -650,7 +650,7 @@ export function Showcase() {
                   </span>
                   <h3>دوّر على أي حكاية… والنتيجة قدامك بغلافها</h3>
                   <p>
-                    كتب وروايات من Open Library وGoogle Books، أفلام من ويكيبيديا، ومسلسلات من TVMaze. اكتب الاسم
+                    كتب وروايات من Open Library وGoogle Books وInternet Archive، وأعمال من Wikidata بجانب ويكيبيديا وTVMaze. اكتب الاسم
                     بالعربي أو الإنجليزي، وشوف النتيجة بغلاف حقيقي ومعلومات حقيقية.
                   </p>
                   <div className="bento-tags">
@@ -658,6 +658,8 @@ export function Showcase() {
                     <span className="pill rose">Wikipedia</span>
                     <span className="pill teal">TVMaze</span>
                     <span className="pill violet">Google Books</span>
+                    <span className="pill gold">Internet Archive</span>
+                    <span className="pill rose">Wikidata</span>
                   </div>
                 </div>
                 <SearchVisual />
@@ -843,7 +845,7 @@ export function Showcase() {
             <a href="#/overview">نظرة عامة</a>
           </div>
           <div className="sc-footer-meta">
-            <span>بيانات الكتب من Open Library · الأفلام من Wikipedia · المسلسلات من TVMaze</span>
+            <span>بحث الكتب: Open Library وGoogle Books وInternet Archive · بحث الشاشة: Wikipedia وTVMaze وWikidata</span>
             <span>
               © <span className="num">{new Date().getFullYear()}</span> حكاية — اتعملت بحب للحكايات ✨
             </span>

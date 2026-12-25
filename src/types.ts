@@ -2,7 +2,7 @@ export type MediaType = 'book' | 'movie' | 'series';
 
 export type ItemStatus = 'want' | 'in_progress' | 'done';
 
-export type DataSource = 'seed' | 'manual' | 'cache' | 'openlibrary' | 'googlebooks' | 'wikipedia' | 'tvmaze' | 'tmdb';
+export type DataSource = 'seed' | 'manual' | 'cache' | 'openlibrary' | 'googlebooks' | 'internetarchive' | 'wikidata' | 'wikipedia' | 'tvmaze' | 'tmdb';
 
 export interface LibraryItem {
   id: string;

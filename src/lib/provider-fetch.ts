@@ -31,6 +31,8 @@ export const DIRECT_FETCH_HOSTS = new Set([
   'en.wikipedia.org',
   'ar.wikipedia.org',
   'api.tvmaze.com',
+  'archive.org',
+  'www.wikidata.org',
 ]);
 
 export function isDirectFetchAllowed(rawUrl: string): boolean {

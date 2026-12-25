@@ -109,6 +109,10 @@ export function sourceLabel(source: string): string {
       return 'Open Library';
     case 'googlebooks':
       return 'Google Books';
+    case 'internetarchive':
+      return 'Internet Archive';
+    case 'wikidata':
+      return 'Wikidata';
     case 'wikipedia':
       return 'Wikipedia';
     case 'tvmaze':
