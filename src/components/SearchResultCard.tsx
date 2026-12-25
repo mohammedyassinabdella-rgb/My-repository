@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from 'framer-motion';
-import { BookmarkPlus, Check, ExternalLink, Layers, Play, Plus, Star } from 'lucide-react';
+import { BookmarkPlus, Check, ExternalLink, Image as ImageIcon, Layers, Play, Plus, Star } from 'lucide-react';
 import { Cover } from './Cover';
 import { useLibrary } from '../context/LibraryContext';
 import { doneButtonLabel, formatMinutes, sourceLabel } from '../lib/format';
@@ -52,6 +52,7 @@ export function ResultCard({
       creator: result.creator,
       year: result.year,
       cover: result.cover,
+      coverSourceUrl: result.coverSourceUrl,
       genre: result.genre,
       description: result.description,
       pages: result.pages,
@@ -148,6 +149,18 @@ export function ResultCard({
             </button>
           ) : null}
 
+          {result.coverSourceUrl ? (
+            <a
+              className="btn btn-icon sm result-link"
+              href={result.coverSourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`افتح مصدر غلاف ${result.title}`}
+              title="مصدر الغلاف"
+            >
+              <ImageIcon size={15} />
+            </a>
+          ) : null}
           {result.sourceUrl ? (
             <a
               className="btn btn-icon sm result-link"

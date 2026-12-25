@@ -9,8 +9,9 @@ describe('search proxy provider allowlist', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(fetchAllowedTarget('https://www.wikidata.org/w/api.php?action=wbsearchentities')).resolves.toBe('{"ok":true}');
+    await expect(fetchAllowedTarget('https://commons.wikimedia.org/w/api.php?action=query')).resolves.toBe('{"ok":true}');
     await expect(fetchAllowedTarget('https://archive.org/advancedsearch.php?q=book')).resolves.toBe('{"ok":true}');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('rejects unknown hosts before making a network request', async () => {

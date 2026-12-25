@@ -230,6 +230,11 @@ function DetailContent({ item, open, onClose }: { item: LibraryItem; open: boole
               <ExternalLink size={15} /> المصدر
             </a>
           ) : null}
+          {item.coverSourceUrl ? (
+            <a className="btn btn-ghost btn-sm" href={item.coverSourceUrl} target="_blank" rel="noreferrer">
+              <ExternalLink size={15} /> مصدر الغلاف
+            </a>
+          ) : null}
         </div>
         <dl className="detail-meta-list">
           {timeLabel ? (

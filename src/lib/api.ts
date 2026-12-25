@@ -384,6 +384,9 @@ interface WikidataEntity {
   claims?: Record<string, Array<{ mainsnak?: { datavalue?: { value?: unknown } } }>>;
 }
 interface WikidataEntityResponse { entities?: Record<string, WikidataEntity> }
+interface CommonsSearchResponse {
+  query?: { pages?: Array<{ title?: string; imageinfo?: Array<{ thumburl?: string; url?: string; width?: number; height?: number; mime?: string }> }> };
+}
 
 const WIKIDATA_KIND = {
   book: /\b(book|novel|novella|comic book|short story collection|literary work)\b|كتاب|رواية|مجموعة قصص|عمل أدبي/i,
@@ -393,6 +396,36 @@ const WIKIDATA_PERSON = /\b(actor|actress|director|composer|singer|politician|at
 
 function wikidataValue(entity: WikidataEntity | undefined, property: string): unknown {
   return entity?.claims?.[property]?.[0]?.mainsnak?.datavalue?.value;
+}
+
+async function findCommonsCover(title: string, mediaType: MediaType): Promise<{ image: string; page: string } | undefined> {
+  const imageTerms = mediaType === 'book' ? 'book cover' : mediaType === 'series' ? 'television series poster' : 'film poster';
+  const params = new URLSearchParams({
+    action: 'query',
+    generator: 'search',
+    gsrsearch: `${title} ${imageTerms}`,
+    gsrnamespace: '6',
+    gsrlimit: '12',
+    prop: 'imageinfo',
+    iiprop: 'url|size|mime',
+    iiurlwidth: '500',
+    format: 'json',
+    formatversion: '2',
+    origin: '*',
+  });
+  const data = await fetchJson<CommonsSearchResponse>(`https://commons.wikimedia.org/w/api.php?${params.toString()}`, 9000);
+  const matches = (data.query?.pages || []).flatMap((page) => {
+    const info = page.imageinfo?.[0];
+    if (!page.title || !info || info.mime === 'image/svg+xml' || !info.thumburl) return [];
+    const relevance = titleScore(page.title.replace(/^File:/i, '').replace(/[_-]+/g, ' '), title);
+    if (relevance < 25) return [];
+    return [{
+      image: info.thumburl,
+      page: `https://commons.wikimedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, '_'))}`,
+      relevance,
+    }];
+  }).sort((a, b) => b.relevance - a.relevance);
+  return matches[0];
 }
 
 /** Wikidata supplies Arabic labels, alternate titles, books, films, TV series and sequel entries. */
@@ -440,6 +473,9 @@ async function searchWikidata(query: string, filter: 'books' | 'screen', screenF
     const media: MediaType = filter === 'books' ? 'book' : (isSeries ? 'series' : 'movie');
     if (filter === 'screen' && screenFilter !== 'all' && media !== screenFilter) return;
     const cover = image ? `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(image)}?width=480` : '';
+    const coverSourceUrl = image
+      ? `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(image.replace(/^File:/i, '').replace(/ /g, '_'))}`
+      : undefined;
     const score = titleScore(label, query);
     if (score < 8) return;
     results.push({
@@ -449,6 +485,7 @@ async function searchWikidata(query: string, filter: 'books' | 'screen', screenF
       creator: '',
       year,
       cover,
+      coverSourceUrl,
       genre: media === 'book' ? inferBookGenre(undefined, label) : media === 'movie' ? 'فيلم' : 'مسلسل',
       description: description ? truncate(description, 700) : undefined,
       source: 'wikidata',
@@ -457,6 +494,19 @@ async function searchWikidata(query: string, filter: 'books' | 'screen', screenF
       _score: score + (hasArabic(query) && entity?.labels?.ar ? 5 : 0) + Math.max(0, 5 - index) * 0.2,
     });
   });
+  const withoutArtwork = results.filter((result) => !result.cover && result._score && result._score >= 20).slice(0, 8);
+  const artwork = await Promise.all(withoutArtwork.map(async (result) => {
+    try {
+      return { result, found: await findCommonsCover(result.title, result.mediaType) };
+    } catch {
+      return { result, found: undefined };
+    }
+  }));
+  for (const { result, found } of artwork) {
+    if (!found) continue;
+    result.cover = found.image;
+    result.coverSourceUrl = found.page;
+  }
   return results;
 }
 

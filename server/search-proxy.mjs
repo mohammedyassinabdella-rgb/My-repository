@@ -2,6 +2,7 @@ const ALLOWED_HOSTS = new Set([
   'openlibrary.org', 'covers.openlibrary.org', 'www.googleapis.com', 'books.google.com',
   'en.wikipedia.org', 'ar.wikipedia.org', 'api.tvmaze.com', 'api.themoviedb.org',
   'archive.org', 'www.wikidata.org',
+  'commons.wikimedia.org',
 ]);
 
 export async function fetchAllowedTarget(raw, env = process.env) {

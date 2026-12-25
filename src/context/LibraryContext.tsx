@@ -83,6 +83,7 @@ export interface ManualInput {
   creator: string;
   year?: number;
   cover?: string;
+  coverSourceUrl?: string;
   genre?: string;
   description?: string;
   pages?: number;
@@ -654,6 +655,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         creator: result.creator || 'غير معروف',
         year: result.year,
         cover,
+        coverSourceUrl: result.coverSourceUrl,
         genre: result.genre || (result.mediaType === 'book' ? 'كتاب' : result.mediaType === 'movie' ? 'فيلم' : 'مسلسل'),
         genres: result.genres,
         description: result.description,
@@ -709,6 +711,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         creator: input.creator.trim() || 'غير معروف',
         year: input.year && input.year > 0 ? Math.round(input.year) : undefined,
         cover: input.cover?.trim() || '',
+        coverSourceUrl: input.coverSourceUrl,
         genre: input.genre?.trim() || fallbackGenre,
         genres: [input.genre?.trim() || fallbackGenre],
         description: input.description?.trim() || undefined,

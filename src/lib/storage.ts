@@ -143,6 +143,7 @@ function sanitizeItem(raw: unknown): LibraryItem | null {
     creator: cleanText(raw.creator, 160) || 'غير معروف',
     year: boundedNumber(raw.year, 1, 3000),
     cover: cleanText(raw.cover, 2048),
+    coverSourceUrl: cleanText(raw.coverSourceUrl, 2048) || undefined,
     genre: cleanText(raw.genre, 80) || fallbackGenre,
     genres: genres && genres.length > 0 ? genres : undefined,
     description: cleanText(raw.description, 2000) || undefined,

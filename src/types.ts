@@ -11,6 +11,7 @@ export interface LibraryItem {
   creator: string;
   year?: number;
   cover: string;
+  coverSourceUrl?: string;
   genre: string;
   genres?: string[];
   description?: string;
@@ -65,6 +66,7 @@ export interface SearchResult {
   creator: string;
   year?: number;
   cover: string;
+  coverSourceUrl?: string;
   genre: string;
   genres?: string[];
   description?: string;

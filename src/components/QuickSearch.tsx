@@ -375,6 +375,19 @@ export function QuickSearch() {
           >
             <BookmarkPlus size={15} />
           </button>
+          {r.coverSourceUrl ? (
+            <a
+              className="btn btn-icon sm qs-ext"
+              href={r.coverSourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`افتح مصدر غلاف ${r.title}`}
+              title="مصدر الغلاف"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <ExternalLink size={14} />
+            </a>
+          ) : null}
           {r.sourceUrl ? (
             <a
               className="btn btn-icon sm qs-ext"

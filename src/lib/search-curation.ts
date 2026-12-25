@@ -135,6 +135,7 @@ function mergeDuplicates(a: SearchResult, b: SearchResult): SearchResult {
     creator: primary.creator || secondary.creator,
     year: primary.year ?? secondary.year,
     cover: primary.cover || secondary.cover,
+    coverSourceUrl: primary.coverSourceUrl || secondary.coverSourceUrl,
     genre: primary.genre || secondary.genre,
     genres: primary.genres?.length ? primary.genres : secondary.genres,
     description: primaryDesc.length >= secondaryDesc.length ? primary.description : secondary.description,

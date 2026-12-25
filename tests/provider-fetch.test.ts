@@ -24,6 +24,7 @@ describe('provider fetch safety rules', () => {
     expect(isDirectFetchAllowed('https://api.tvmaze.com/search/shows?q=dune')).toBe(true);
     expect(isDirectFetchAllowed('https://ar.wikipedia.org/w/api.php')).toBe(true);
     expect(isDirectFetchAllowed('https://www.wikidata.org/w/api.php')).toBe(true);
+    expect(isDirectFetchAllowed('https://commons.wikimedia.org/w/api.php')).toBe(true);
     expect(isDirectFetchAllowed('https://archive.org/advancedsearch.php')).toBe(true);
     expect(isDirectFetchAllowed(TMDB)).toBe(false);
     expect(isDirectFetchAllowed('https://api.themoviedb.org/3/search/multi')).toBe(false);
