@@ -59,14 +59,16 @@ export function Cover({
     if (!cleanSrc || failed || loaded) return;
     const img = imgRef.current;
     if (!img) return;
-    if (img.complete) {
+    if (img.complete && img.naturalWidth > 0) {
       if (img.naturalWidth >= MIN_COVER_EDGE && img.naturalHeight >= MIN_COVER_EDGE) {
         setLoaded(true);
-      } else {
+        return;
+      }
+      if (img.naturalWidth > 0) {
         setFailed(true);
         setLoaded(false);
+        return;
       }
-      return;
     }
     const timer = window.setTimeout(() => {
       setFailed(true);
@@ -114,7 +116,7 @@ export function Cover({
             sizes={sizes}
             className={loaded ? 'loaded' : ''}
             draggable={false}
-            referrerPolicy="no-referrer"
+            referrerPolicy="strict-origin-when-cross-origin"
             onLoad={(event) => {
               const img = event.currentTarget;
               // Guard against 1×1 trackers and broken thumbnails.
