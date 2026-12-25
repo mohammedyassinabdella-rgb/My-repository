@@ -17,4 +17,10 @@ import './styles/modals.css';
 import './styles/account-curation.css';
 import App from './App';
 
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
+  });
+}
+
 createRoot(document.getElementById('root')!).render(<App />);

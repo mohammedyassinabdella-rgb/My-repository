@@ -1,0 +1,36 @@
+{
+  "id": "/",
+  "name": "حكاية — مكتبتك الشخصية",
+  "short_name": "حكاية",
+  "description": "مكتبتك الشخصية للكتب والروايات والأفلام والمسلسلات.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/#/overview",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#0b0a10",
+  "theme_color": "#0b0a10",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "الكتب والروايات",
+      "short_name": "الكتب",
+      "url": "/#/books",
+      "icons": [{ "src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "الأفلام والمسلسلات",
+      "short_name": "الشاشة",
+      "url": "/#/screen",
+      "icons": [{ "src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    }
+  ]
+}
